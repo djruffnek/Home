@@ -901,7 +901,12 @@
       var p = Promise.resolve();
       (function next(first) {
         p = wait(first ? rnd(4000, 8000) : rnd(8000, 22000))
-          .then(function () { return document.hidden ? null : visit(); })
+          .then(function () {
+            window.__actors = window.__actors || 0;
+            if (document.hidden || window.__actors >= 2) return null;
+            window.__actors++;
+            return visit().then(function () { window.__actors--; }, function () { window.__actors--; });
+          })
           .then(function () { next(false); }, function () { reset(); next(false); });
       })(true);
     }
@@ -949,7 +954,7 @@
       var x0 = fromLeft ? -w - 20 : vw + 20, x1 = fromLeft ? vw + 20 : -w - 20;
       var y = rnd(vh * 0.06, vh * 0.86 - h);
       var mode = ["march", "wave", "peek"][Math.floor(Math.random() * 3)];
-      var dist = Math.abs(x1 - x0), speed = rnd(70, 140) * 0.85, ms = dist / speed * 1000, kf, opt;
+      var dist = Math.abs(x1 - x0), speed = rnd(70, 140) * 0.8925, ms = dist / speed * 1000, kf, opt;
       el.style.display = "block";
       if (mode === "march") {
         var steps = Math.round(dist / (cell * 3)), drop = cell * 2.5, n = 6, i;
@@ -977,15 +982,15 @@
       var anim = el.animate(kf, opt);
       return anim.finished.then(function () { anim.cancel(); el.style.display = "none"; }, function () { el.style.display = "none"; });
     }
-    var active = 0;
+    window.__actors = window.__actors || 0;
     KINDS.forEach(function (k, idx) {
       var el = make(k);
       (function next(first) {
         wait(first ? rnd(1500, 4000) + idx * rnd(5000, 10000) : rnd(10000, 26000))
           .then(function () {
-            if (document.hidden || active >= 2) return null;
-            active++;
-            return flight(el).then(function () { active--; }, function () { active--; });
+            if (document.hidden || window.__actors >= 2) return null;
+            window.__actors++;
+            return flight(el).then(function () { window.__actors--; }, function () { window.__actors--; });
           })
           .then(function () { next(false); }, function () { next(false); });
       })(true);
