@@ -549,6 +549,16 @@
   @keyframes bot-glow-in { from { opacity: 0; } to { opacity: 0.5; } }
   @keyframes bot-glow-pulse { 0%, 100% { opacity: 0.55; transform: scale(0.9); } 50% { opacity: 1; transform: scale(1.18); } }
   @keyframes bot-scan { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-6deg); } 65% { transform: rotate(6deg); } }
+
+  /* 8-bit visitors */
+  .page, footer { position: relative; z-index: 1; }
+  .inv { position: fixed; left: 0; top: 0; display: none; z-index: 0; pointer-events: none; will-change: transform; }
+  .inv svg { display: block; width: 100%; height: 100%; shape-rendering: crispEdges; overflow: visible; }
+  .inv .f1 { animation: inv-a 0.7s steps(1) infinite; }
+  .inv .f2 { position: absolute; inset: 0; animation: inv-b 0.7s steps(1) infinite; }
+  .inv .glow { filter: drop-shadow(0 0 6px var(--c)); }
+  @keyframes inv-a { 0% { opacity: 1; } 50% { opacity: 0; } }
+  @keyframes inv-b { 0% { opacity: 0; } 50% { opacity: 1; } }
 </style>
 </head>
 <body>
@@ -746,6 +756,7 @@
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) setInterval(tick, 100);
   })();
 </script>
+<div id="invaders" aria-hidden="true"></div>
 <div class="robot" id="bot" data-view="side" aria-hidden="true">
   <div class="face"><div class="turn">
     <svg viewBox="0 0 100 150" focusable="false">
@@ -872,6 +883,7 @@
       el.style.bottom = rnd(vh * 0.02, vh * 0.2) + "px";
       el.setAttribute("data-view", "side");
       setDir(dir);
+      el.style.zIndex = Math.random() < 0.5 ? "0" : "3";
       el.style.display = "block";
       el.classList.add("walking");
       return run(el, [{ transform: "translateX(" + startX + "px)" }, { transform: "translateX(" + stopX + "px)" }], { duration: ms, easing: "linear", fill: "forwards" })
@@ -894,6 +906,85 @@
       })(true);
     }
     loop();
+  })();
+</script>
+<script>
+  (function () {
+    var host = document.getElementById("invaders");
+    if (!host || !host.animate) return;
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    var SPR = {"crab": ["..#....#..", "...#..#...", "..######..", ".##.##.##.", "##########", "#.######.#", "...#..#...", "..#....#.."], "bug": ["..#...#..", ".#######.", "##..#..##", "#########", "#########", "#.#.#.#.#", ".#.#.#.#."], "squid": ["....#....", "...###...", "..#####..", ".#######.", "##..#..##", "#########", "..#####..", ".#..#..#.", "#..#.#..#"]};
+    var KINDS = [["crab", "#ffd36b"], ["bug", "#19e3ff"], ["squid", "#ff3ea5"]];
+    var NS = "http://www.w3.org/2000/svg";
+    function rnd(a, b) { return a + Math.random() * (b - a); }
+    function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+    function svgOf(rows, shift) {
+      var n = rows[0].length, m = rows.length, d = "";
+      rows.forEach(function (row, y) {
+        var s = shift && y >= m - 2 ? (y % 2 ? 1 : -1) : 0;
+        for (var x = 0; x < n; x++) if (row[x] === "#") d += "M" + (x + s) + " " + y + "h1v1h-1z";
+      });
+      var s = document.createElementNS(NS, "svg");
+      s.setAttribute("viewBox", "-1 0 " + (n + 2) + " " + m);
+      var p = document.createElementNS(NS, "path");
+      p.setAttribute("d", d); p.setAttribute("fill", "currentColor");
+      s.appendChild(p); return s;
+    }
+    function make(kind) {
+      var rows = SPR[kind[0]], el = document.createElement("div");
+      el.className = "inv"; el.style.color = kind[1]; el.style.setProperty("--c", kind[1]);
+      var a = svgOf(rows, false), b = svgOf(rows, true);
+      a.setAttribute("class", "f1 glow"); b.setAttribute("class", "f2 glow");
+      el.appendChild(a); el.appendChild(b);
+      el.dataset.cols = rows[0].length + 2; el.dataset.rows = rows.length;
+      host.appendChild(el); return el;
+    }
+    function flight(el) {
+      var vw = window.innerWidth, vh = window.innerHeight;
+      var cell = rnd(5, 9) * (vw > 900 ? 1.25 : 1);
+      var w = cell * el.dataset.cols, h = cell * el.dataset.rows;
+      el.style.width = w + "px"; el.style.height = h + "px";
+      el.style.zIndex = Math.random() < 0.5 ? "0" : "3";
+      var fromLeft = Math.random() < 0.5, dir = fromLeft ? 1 : -1;
+      var x0 = fromLeft ? -w - 20 : vw + 20, x1 = fromLeft ? vw + 20 : -w - 20;
+      var y = rnd(vh * 0.06, vh * 0.86 - h);
+      var mode = ["march", "wave", "peek"][Math.floor(Math.random() * 3)];
+      var dist = Math.abs(x1 - x0), speed = rnd(70, 140), ms = dist / speed * 1000, kf, opt;
+      el.style.display = "block";
+      if (mode === "march") {
+        var steps = Math.round(dist / (cell * 3)), drop = cell * 2.5, n = 6, i;
+        kf = [];
+        for (i = 0; i <= n; i++) kf.push({ transform: "translate(" + (x0 + (x1 - x0) * i / n) + "px," + (y + (i % 2 ? drop : 0)) + "px)" });
+        opt = { duration: ms, easing: "steps(" + Math.max(6, Math.round(steps / n)) + ", end)", fill: "forwards" };
+      } else if (mode === "wave") {
+        var amp = rnd(vh * 0.05, vh * 0.16), cycles = rnd(1.5, 3.5), N = 28, j;
+        kf = [];
+        for (j = 0; j <= N; j++) kf.push({ transform: "translate(" + (x0 + (x1 - x0) * j / N) + "px," + (y + Math.sin(j / N * cycles * 6.283) * amp) + "px)" });
+        opt = { duration: ms, easing: "linear", fill: "forwards" };
+      } else {
+        var stopX = vw * rnd(0.15, 0.85) - w / 2, half = Math.abs(stopX - x0) / speed * 1000, back = [], pause = rnd(1200, 2600);
+        var jig = cell * 0.6;
+        kf = [
+          { transform: "translate(" + x0 + "px," + y + "px)", offset: 0 },
+          { transform: "translate(" + stopX + "px," + y + "px)", offset: half / (half * 2 + pause) },
+          { transform: "translate(" + (stopX + jig) + "px," + (y - jig) + "px)", offset: (half + pause * 0.3) / (half * 2 + pause) },
+          { transform: "translate(" + (stopX - jig) + "px," + (y + jig) + "px)", offset: (half + pause * 0.6) / (half * 2 + pause) },
+          { transform: "translate(" + stopX + "px," + y + "px)", offset: (half + pause) / (half * 2 + pause) },
+          { transform: "translate(" + x0 + "px," + y + "px)", offset: 1 }
+        ];
+        opt = { duration: half * 2 + pause, easing: "linear", fill: "forwards" };
+      }
+      var anim = el.animate(kf, opt);
+      return anim.finished.then(function () { anim.cancel(); el.style.display = "none"; }, function () { el.style.display = "none"; });
+    }
+    KINDS.forEach(function (k, idx) {
+      var el = make(k);
+      (function next(first) {
+        wait(first ? rnd(1500, 4000) + idx * rnd(2500, 6000) : rnd(5000, 16000))
+          .then(function () { return document.hidden ? null : flight(el); })
+          .then(function () { next(false); }, function () { next(false); });
+      })(true);
+    });
   })();
 </script>
 </body>
